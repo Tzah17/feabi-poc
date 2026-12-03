@@ -11,7 +11,10 @@ const $=id=>document.getElementById(id);const payload=()=>({content_ids:[selecte
 function render(){ $('headline').textContent='Welcome, '+selected.name+' team.';$('payload').textContent=JSON.stringify({event:'ViewContent',...payload()},null,2);$('choices').replaceChildren(...companies.map(c=>{const b=document.createElement('button');b.textContent=c.name;b.setAttribute('aria-pressed',String(c===selected));b.onclick=()=>{selected=c;render()};return b}));}
 function log(msg){$('log').textContent=new Date().toISOString()+' '+msg+'\n'+$('log').textContent}
 $('enable').onclick=()=>{if(!$('consent').checked){log('Consent required.');return}if(enabled)return;
-!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;
+t.onload=()=>log(typeof f.fbq.callMethod==='function'?'Meta Pixel SDK loaded.':'Pixel script loaded, but the SDK did not initialize.');
+t.onerror=()=>log('Meta Pixel SDK failed to load. Check browser blocking or network errors for fbevents.js.');
+t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
 fbq('init','1834425067688251');fbq('track','PageView');enabled=true;$('enable').disabled=true;$('send').disabled=false;log('PageView queued via fbq');};
 $('consent').onchange=()=>{if(enabled){fbq('consent',$('consent').checked?'grant':'revoke');$('send').disabled=!$('consent').checked;}};
 $('send').onclick=()=>{if(!enabled||!$('consent').checked)return;fbq('track','ViewContent',payload());log('ViewContent queued: '+selected.id)};render();
