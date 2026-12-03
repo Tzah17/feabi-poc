@@ -73,7 +73,7 @@ jobs:
               raise SystemExit('Check draft budget units for '+currency)
           adset=ensure(account+'/adsets',dict(name=label+' | ViewContent 30d',campaign_id=campaign,status='PAUSED',daily_budget=budgets[currency],optimization_goal='LINK_CLICKS',billing_event='IMPRESSIONS',bid_strategy='LOWEST_COST_WITHOUT_CAP',destination_type='WEBSITE',promoted_object={'product_set_id':group},targeting=targeting),campaign+'/adsets')
           page_id='2111147839204026'
-          template=dict(link='{{product.url}}',force_single_link=True,name='{{product.name}}',message='Explore the Feabi personalized demo.',call_to_action={'type':'LEARN_MORE'})
+          template=dict(link=site,force_single_link=True,name='{{product.name}}',message='Explore the Feabi personalized demo.',call_to_action={'type':'LEARN_MORE'})
           creative=ensure(account+'/adcreatives',dict(name=label+' | Catalog template',product_set_id=group,object_story_spec={'page_id':page_id,'template_data':template}))
           ad=ensure(account+'/ads',dict(name=label+' | Dynamic ad',adset_id=adset,status='PAUSED',creative={'creative_id':creative}),adset+'/ads')
           for obj in [campaign,adset,ad]:
