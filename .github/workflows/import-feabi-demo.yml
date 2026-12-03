@@ -62,4 +62,8 @@ jobs:
               print('Readback', key, item.get('id'), 'landing_match', item.get('url') == link, 'has_image', bool(item.get('image_url')))
               if item.get('url') != link or not item.get('image_url'):
                   raise SystemExit(1)
+          reviews = call(endpoint + '?fields=retailer_id,review_status&limit=100')
+          for item in reviews['data']:
+              if item.get('retailer_id') in targets:
+                  print('Review', item['retailer_id'], item.get('review_status'))
           PY
