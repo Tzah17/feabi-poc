@@ -21,6 +21,11 @@ jobs:
           base = 'https://graph.facebook.com/v26.0/'
           catalog = '1689353859388916'
           checks = [('Catalog', catalog+'?fields=id,name,vertical'), ('Products', catalog+'/products?fields=id,retailer_id,name&limit=100'), ('Event sources', catalog+'/external_event_sources?fields=id')]
+          checks.extend([
+              ('Item eligibility', catalog+'/products?fields=retailer_id,review_status,review_rejection_reasons,capability_to_review_status,visibility&limit=10'),
+              ('Catalog diagnostics', catalog+'/diagnostics?limit=10'),
+              ('Event statistics', catalog+'/event_stats?limit=30'),
+          ])
           failed = False
           for label,path in checks:
               try:
@@ -31,7 +36,7 @@ jobs:
                   print(label,json.dumps(data,ensure_ascii=True))
               except urllib.error.HTTPError as e:
                   err=json.load(e).get('error',{})
-                  print(label,'HTTP',e.code,'Meta error',err.get('code'),'subcode',err.get('error_subcode'))
+                  print(label,'HTTP',e.code,'Meta error',err.get('code'),'subcode',err.get('error_subcode'),str(err.get('message','')).replace(token,'[redacted]')[:300])
                   failed=True
               except Exception:
                   print(label,'Request failed')
