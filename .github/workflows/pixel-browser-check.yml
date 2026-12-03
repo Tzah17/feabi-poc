@@ -34,10 +34,14 @@ jobs:
                       print("Intercepted:", event, seen[event], flush=True)
                       route.fulfill(status=204)
                       return
+                  print("Other destination:", req.method, u.hostname, u.path[:120], flush=True)
                   route.abort()
               page.route("**/*", route_request)
               page.on("pageerror", lambda err: print("Page error:", err))
-              page.goto("https://tzah17.github.io/feabi-poc/?account=microsoft.com")
+              page.on("requestfailed", lambda req: print("Network failure:", urlsplit(req.url).hostname, urlsplit(req.url).path, req.failure, flush=True))
+              page.on("response", lambda resp: print("HTTP", resp.status, urlsplit(resp.url).hostname, urlsplit(resp.url).path, flush=True))
+              page.on("console", lambda msg: print("Console:", msg.type, msg.text[:350], flush=True))
+              page.goto("https://tzah17.github.io/feabi-poc/?account=microsoft.com&check=browser")
               assert page.locator("#send").is_disabled() and not seen
               page.locator("#consent").check()
               page.locator("#enable").click()
