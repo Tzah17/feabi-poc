@@ -21,10 +21,13 @@ jobs:
           base = 'https://graph.facebook.com/v26.0/'
           catalog = '1689353859388916'
           checks = [('Catalog', catalog+'?fields=id,name,vertical'), ('Products', catalog+'/products?fields=id,retailer_id,name&limit=100'), ('Event sources', catalog+'/external_event_sources?fields=id')]
+          import time
+          start = int(time.time()) - 3600
           checks.extend([
+              ('Feabi pixel ViewContent (hour)', f'1834425067688251/stats?aggregation=event&event=ViewContent&start_time={start}'),
               ('Item eligibility', catalog+'/products?fields=retailer_id,review_status,review_rejection_reasons,capability_to_review_status,visibility&limit=10'),
               ('Catalog diagnostics', catalog+'/diagnostics?limit=10'),
-              ('Event statistics', catalog+'/event_stats?limit=30'),
+              ('Event statistics', catalog+'/event_stats?fields=date_start,date_stop,event,event_source,total_matched_content_ids,total_unmatched_content_ids&limit=30'),
           ])
           failed = False
           for label,path in checks:
