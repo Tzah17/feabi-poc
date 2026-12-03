@@ -1,0 +1,48 @@
+name: Meta API connectivity check
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/meta-check.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Meta assets
+        env:
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os, json, urllib.request, urllib.error
+          token = os.environ.get('META_ACCESS_TOKEN')
+          if not token:
+              raise SystemExit('META_ACCESS_TOKEN secret missing')
+          base = 'https://graph.facebook.com/v26.0/'
+          checks = [
+              ('Identity', 'me?fields=id'),
+              ('Ad accounts', 'me/adaccounts?fields=id,account_status'),
+              ('Pixel', '1834425067688251?fields=id'),
+              ('Businesses', 'me/businesses?fields=id'),
+          ]
+          failed = False
+          for label, path in checks:
+              req = urllib.request.Request(base + path, headers={'Authorization': 'Bearer ' + token})
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as r:
+                      data = json.load(r)
+                  if 'data' in data:
+                      print(label, json.dumps({'ids': [x.get('id') for x in data['data']], 'count_on_page': len(data['data'])}))
+                  else:
+                      print(label, json.dumps({'id': data.get('id')}))
+              except urllib.error.HTTPError as e:
+                  error = json.load(e).get('error', {})
+                  print(label, 'HTTP', e.code, 'Meta error', error.get('code'), 'subcode', error.get('error_subcode'))
+                  failed = True
+              except Exception:
+                  print(label, 'Request failed')
+                  failed = True
+          if failed:
+              raise SystemExit(1)
+          PY
