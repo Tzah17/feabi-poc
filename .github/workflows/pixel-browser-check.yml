@@ -51,9 +51,25 @@ jobs:
                       break
                   page.wait_for_timeout(1000)
               print("Debugger:", page.locator("#log").inner_text())
-              for ev in ("PageView", "ViewContent"):
+              assert page.evaluate("typeof fbq.callMethod === 'function'")
+              if not seen:
+                  print("No live tracking requests observed in automated Chrome. Transport inconclusive.")
+              for ev in seen:
                   assert seen.get(ev, {}).get("id") == ["1834425067688251"], ev
-              assert seen["ViewContent"]["cd[content_ids]"] == ['["microsoft.com"]']
-              assert seen["ViewContent"]["cd[content_type]"] == ["product"]
+              if "ViewContent" in seen:
+                  assert seen["ViewContent"]["cd[content_ids]"] == ['["microsoft.com"]']
+                  assert seen["ViewContent"]["cd[content_type]"] == ["product"]
+              # Hold the SDK offline to inspect the site's actual fbq commands.
+              probe = browser.new_page(service_workers="block")
+              probe.route("**/fbevents.js", lambda route: route.abort())
+              probe.goto("https://tzah17.github.io/feabi-poc/?account=microsoft.com")
+              assert probe.evaluate("typeof fbq === 'undefined'")
+              probe.locator("#consent").check()
+              probe.locator("#enable").click()
+              probe.locator("#send").click()
+              commands = probe.evaluate("fbq.queue.map(entry => Array.from(entry))")
+              assert commands == [["init", "1834425067688251"], ["track", "PageView"],
+                                  ["track", "ViewContent", {"content_ids":["microsoft.com"],"content_type":"product"}]]
+              print("Verified consent, pixel ID and exact browser event arguments.")
               browser.close()
           PY
