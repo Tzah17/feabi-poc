@@ -73,6 +73,15 @@ jobs:
               raise SystemExit('Check draft budget units for '+currency)
           adset=ensure(account+'/adsets',dict(name=label+' | ViewContent 30d',campaign_id=campaign,status='PAUSED',daily_budget=budgets[currency],optimization_goal='LINK_CLICKS',billing_event='IMPRESSIONS',bid_strategy='LOWEST_COST_WITHOUT_CAP',destination_type='WEBSITE',promoted_object={'product_set_id':group},targeting=targeting),campaign+'/adsets')
           pages=[x for x in rows(account+'/promote_pages','id,name') if x.get('name')=='Gswell']
+          for obj in (campaign, adset):
+              print('Draft readback',api(obj+'?fields=id,status,effective_status'))
+          print('Targeting readback',api(adset+'?fields=targeting,promoted_object'))
+          if not pages:
+              pages=[x for x in rows('me/accounts','id,name') if x.get('name','').casefold()=='gswell']
+          if not pages:
+              owner = api(account+'?fields=business').get('business',{}).get('id')
+              if owner:
+                  pages=[x for x in rows(owner+'/owned_pages','id,name') if x.get('name','').casefold()=='gswell']
           if len(pages)!=1:
               raise SystemExit('Authorized Gswell Page could not be uniquely resolved')
           template=dict(link=site,name='{{product.name}}',message='Explore the Feabi personalized demo.',call_to_action={'type':'LEARN_MORE'})
