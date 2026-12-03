@@ -1,0 +1,40 @@
+name: Feabi catalog check
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/catalog-check.yml'
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect catalog (read only)
+        env:
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os, json, urllib.request, urllib.error
+          token = os.environ['META_ACCESS_TOKEN']
+          if not token: raise SystemExit('Missing secret')
+          base = 'https://graph.facebook.com/v26.0/'
+          catalog = '1689353859388916'
+          checks = [('Catalog', catalog+'?fields=id,name,vertical'), ('Products', catalog+'/products?fields=id,retailer_id,name&limit=100'), ('Event sources', catalog+'/external_event_sources?fields=id')]
+          failed = False
+          for label,path in checks:
+              try:
+                  req = urllib.request.Request(base+path,headers={'Authorization':'Bearer '+token})
+                  with urllib.request.urlopen(req,timeout=25) as r:
+                      data=json.load(r)
+                  data.pop('paging',None)
+                  print(label,json.dumps(data,ensure_ascii=True))
+              except urllib.error.HTTPError as e:
+                  err=json.load(e).get('error',{})
+                  print(label,'HTTP',e.code,'Meta error',err.get('code'),'subcode',err.get('error_subcode'))
+                  failed=True
+              except Exception:
+                  print(label,'Request failed')
+                  failed=True
+          if failed: raise SystemExit(1)
+          PY
