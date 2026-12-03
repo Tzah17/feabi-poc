@@ -38,10 +38,18 @@ jobs:
                   e=json.load(exc).get('error',{})
                   raise SystemExit('Meta: '+str((e.get('code'),e.get('error_subcode'),e.get('error_user_title'),e.get('error_user_msg'),e.get('message'))).replace(token,'[redacted]'))
           def rows(edge, fields):
-              out = api(edge+'?'+urlencode({'fields':fields,'limit':100}))
-              if out.get('paging',{}).get('next'):
-                  raise SystemExit('More than one page; narrow lookup before writing.')
-              return out['data']
+              params = {'fields':fields,'limit':100}
+              items = []
+              while True:
+                  out = api(edge+'?'+urlencode(params))
+                  items.extend(out['data'])
+                  paging = out.get('paging',{})
+                  if not out['data'] or not paging.get('next'):
+                      return items
+                  after = paging.get('cursors',{}).get('after')
+                  if not after or after == params.get('after'):
+                      raise SystemExit('Invalid pagination for '+edge)
+                  params['after'] = after
           def ensure(edge, params, parent_edge=None):
               paused = 'status' in params
               matches = [x for x in rows(parent_edge or edge, 'id,name,status' if paused else 'id,name') if x['name']==params['name']]
