@@ -1,0 +1,78 @@
+name: Configure paused Feabi test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/paused-feabi-test.yml']
+permissions: {}
+concurrency: feabi-paused-test
+jobs:
+  configure:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Configure and verify paused test objects
+        env:
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json, os
+          from urllib.parse import urlencode
+          from urllib.request import Request, urlopen
+          from urllib.error import HTTPError
+
+          account = 'act_478571765958935'
+          catalog = '1689353859388916'
+          site = 'https://tzah17.github.io/feabi-poc/'
+          domains = ['google.com', 'microsoft.com', 'salesforce.com']
+          label = 'Feabi PoC | Three simulated accounts'
+          token = os.environ['META_ACCESS_TOKEN']
+          def api(path, post=None):
+              data = None if post is None else urlencode({k: v if isinstance(v, str) else json.dumps(v) for k,v in post.items()}).encode()
+              req = Request('https://graph.facebook.com/v26.0/'+path, data=data, headers={'Authorization':'Bearer '+token})
+              try:
+                  with urlopen(req, timeout=25) as res:
+                      return json.load(res)
+              except HTTPError as exc:
+                  e=json.load(exc).get('error',{})
+                  raise SystemExit('Meta: '+str((e.get('code'),e.get('error_subcode'),e.get('error_user_title'),e.get('error_user_msg'),e.get('message'))).replace(token,'[redacted]'))
+          def rows(edge, fields):
+              out = api(edge+'?'+urlencode({'fields':fields,'limit':100}))
+              if out.get('paging',{}).get('next'):
+                  raise SystemExit('More than one page; narrow lookup before writing.')
+              return out['data']
+          def ensure(edge, params, parent_edge=None):
+              paused = 'status' in params
+              matches = [x for x in rows(parent_edge or edge, 'id,name,status' if paused else 'id,name') if x['name']==params['name']]
+              if len(matches)>1 or (matches and paused and matches[0]['status']!='PAUSED'):
+                  raise SystemExit('Unexpected existing object: '+params['name'])
+              item = matches[0] if matches else api(edge,params)
+              print(params['name'],item['id'],flush=True)
+              return item['id']
+          items=rows(catalog+'/products','retailer_id,visibility,capability_to_review_status')
+          if sorted(x['retailer_id'] for x in items)!=domains or any(x.get('visibility')!='published' or any(s['key']=='DA' and s['value'] in ['REJECTED','DISAPPROVED'] for s in x.get('capability_to_review_status',[])) for x in items):
+              raise SystemExit('Unexpected inventory or item review')
+          group=ensure(catalog+'/product_sets',{'name':label,'filter':{'retailer_id':{'is_any':domains}}})
+          members=rows(group+'/products','retailer_id')
+          if sorted(x['retailer_id'] for x in members)!=domains:
+              raise SystemExit('Product set membership not verified')
+          campaign=ensure(account+'/campaigns',dict(name=label,objective='OUTCOME_SALES',status='PAUSED',buying_type='AUCTION',special_ad_categories=[],is_adset_budget_sharing_enabled=False,promoted_object={'product_catalog_id':catalog}))
+          targeting={'geo_locations':{'countries':['IL']},'targeting_automation':{'advantage_audience':0},'product_audience_specs':[{'product_set_id':group,'inclusions':[{'retention_seconds':2592000,'rule':{'event':{'eq':'ViewContent'}}}]}]}
+          currency=api(account+'?fields=currency')['currency']
+          budgets={'USD':500,'ILS':2000}
+          if currency not in budgets:
+              raise SystemExit('Check draft budget units for '+currency)
+          adset=ensure(account+'/adsets',dict(name=label+' | ViewContent 30d',campaign_id=campaign,status='PAUSED',daily_budget=budgets[currency],optimization_goal='LINK_CLICKS',billing_event='IMPRESSIONS',bid_strategy='LOWEST_COST_WITHOUT_CAP',destination_type='WEBSITE',promoted_object={'product_set_id':group},targeting=targeting),campaign+'/adsets')
+          pages=[x for x in rows(account+'/promote_pages','id,name') if x.get('name')=='Gswell']
+          if len(pages)!=1:
+              raise SystemExit('Authorized Gswell Page could not be uniquely resolved')
+          template=dict(link=site,name='{{product.name}}',message='Explore the Feabi personalized demo.',call_to_action={'type':'LEARN_MORE'})
+          creative=ensure(account+'/adcreatives',dict(name=label+' | Catalog template',product_set_id=group,object_story_spec={'page_id':pages[0]['id'],'template_data':template}))
+          ad=ensure(account+'/ads',dict(name=label+' | Dynamic ad',adset_id=adset,status='PAUSED',creative={'creative_id':creative}),adset+'/ads')
+          for obj in [campaign,adset,ad]:
+              state=api(obj+'?fields=id,status,effective_status')
+              print('Verified',state)
+              if state['status']!='PAUSED': raise SystemExit('Unexpected delivery state')
+          print('Verified targeting',api(adset+'?fields=targeting,promoted_object'))
+          PY
