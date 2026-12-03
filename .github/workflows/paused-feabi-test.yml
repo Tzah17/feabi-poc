@@ -72,24 +72,18 @@ jobs:
           if currency not in budgets:
               raise SystemExit('Check draft budget units for '+currency)
           adset=ensure(account+'/adsets',dict(name=label+' | ViewContent 30d',campaign_id=campaign,status='PAUSED',daily_budget=budgets[currency],optimization_goal='LINK_CLICKS',billing_event='IMPRESSIONS',bid_strategy='LOWEST_COST_WITHOUT_CAP',destination_type='WEBSITE',promoted_object={'product_set_id':group},targeting=targeting),campaign+'/adsets')
-          pages=[x for x in rows(account+'/promote_pages','id,name') if x.get('name')=='Gswell']
-          for obj in (campaign, adset):
-              print('Draft readback',api(obj+'?fields=id,status,effective_status'))
-          print('Targeting readback',api(adset+'?fields=targeting,promoted_object'))
-          if not pages:
-              pages=[x for x in rows('me/accounts','id,name') if x.get('name','').casefold()=='gswell']
-          if not pages:
-              owner = api(account+'?fields=business').get('business',{}).get('id')
-              if owner:
-                  pages=[x for x in rows(owner+'/owned_pages','id,name') if x.get('name','').casefold()=='gswell']
-          if len(pages)!=1:
-              raise SystemExit('Authorized Gswell Page could not be uniquely resolved')
-          template=dict(link=site,name='{{product.name}}',message='Explore the Feabi personalized demo.',call_to_action={'type':'LEARN_MORE'})
-          creative=ensure(account+'/adcreatives',dict(name=label+' | Catalog template',product_set_id=group,object_story_spec={'page_id':pages[0]['id'],'template_data':template}))
+          page_id='2111147839204026'
+          template=dict(link='{{product.url}}',force_single_link=True,name='{{product.name}}',message='Explore the Feabi personalized demo.',call_to_action={'type':'LEARN_MORE'})
+          creative=ensure(account+'/adcreatives',dict(name=label+' | Catalog template',product_set_id=group,object_story_spec={'page_id':page_id,'template_data':template}))
           ad=ensure(account+'/ads',dict(name=label+' | Dynamic ad',adset_id=adset,status='PAUSED',creative={'creative_id':creative}),adset+'/ads')
           for obj in [campaign,adset,ad]:
               state=api(obj+'?fields=id,status,effective_status')
               print('Verified',state)
               if state['status']!='PAUSED': raise SystemExit('Unexpected delivery state')
+          actual=api(ad+'?fields=adset_id,campaign_id,creative{id,product_set_id,object_story_spec}')
+          spec=actual['creative']['object_story_spec']
+          print('Verified ad links',actual['campaign_id'],actual['adset_id'],spec['page_id'],actual['creative']['product_set_id'],spec.get('template_data',{}).get('force_single_link'))
+          if (actual['campaign_id'],actual['adset_id'],spec['page_id'],actual['creative']['product_set_id'])!=(campaign,adset,page_id,group):
+              raise SystemExit('Unexpected ad links')
           print('Verified targeting',api(adset+'?fields=targeting,promoted_object'))
           PY
