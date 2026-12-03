@@ -1,0 +1,55 @@
+name: Feabi pixel browser check
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/pixel-browser-check.yml']
+permissions: {}
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Install browser test client
+        run: python -m pip install playwright==1.51.0
+      - name: Inspect tracking payloads before delivery
+        run: |
+          python - <<'PY'
+          from urllib.parse import urlsplit, parse_qs
+          from playwright.sync_api import sync_playwright
+
+          with sync_playwright() as p:
+              browser = p.chromium.launch(channel="chrome")
+              page = browser.new_page(service_workers="block")
+              seen = {}
+              def route_request(route):
+                  req = route.request
+                  u = urlsplit(req.url)
+                  if u.hostname in {"tzah17.github.io", "connect.facebook.net"} and req.method == "GET":
+                      route.continue_()
+                      return
+                  if u.hostname in {"facebook.com", "www.facebook.com"} and u.path.rstrip("/") == "/tr":
+                      q = parse_qs(u.query + "&" + (req.post_data or ""))
+                      event = q.get("ev", [""])[0]
+                      seen[event] = {k: q.get(k, []) for k in ("id", "cd[content_type]", "cd[content_ids]")}
+                      print("Intercepted:", event, seen[event], flush=True)
+                      route.fulfill(status=204)
+                      return
+                  route.abort()
+              page.route("**/*", route_request)
+              page.on("pageerror", lambda err: print("Page error:", err))
+              page.goto("https://tzah17.github.io/feabi-poc/?account=microsoft.com")
+              assert page.locator("#send").is_disabled() and not seen
+              page.locator("#consent").check()
+              page.locator("#enable").click()
+              page.locator("#send").click()
+              for _ in range(30):
+                  if "ViewContent" in seen and "PageView" in seen:
+                      break
+                  page.wait_for_timeout(1000)
+              print("Debugger:", page.locator("#log").inner_text())
+              for ev in ("PageView", "ViewContent"):
+                  assert seen.get(ev, {}).get("id") == ["1834425067688251"], ev
+              assert seen["ViewContent"]["cd[content_ids]"] == ['["microsoft.com"]']
+              assert seen["ViewContent"]["cd[content_type]"] == ["product"]
+              browser.close()
+          PY
