@@ -1,0 +1,47 @@
+name: Review Feabi PoC
+on:
+  push:
+    paths: ['.github/workflows/review-feabi-poc.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read campaign settings
+        env:
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+        shell: python
+        run: |
+          import json, os
+          from urllib.request import Request, urlopen
+          from urllib.parse import urlencode
+          from urllib.error import HTTPError
+          def get(path, **params):
+              url = 'https://graph.facebook.com/v26.0/' + path + '?' + urlencode(params)
+              req = Request(url, headers={'Authorization': 'Bearer ' + os.environ['META_ACCESS_TOKEN']})
+              try:
+                  with urlopen(req) as response:
+                      return json.load(response)
+              except HTTPError as error:
+                  print('GET error', path, error.code, json.load(error)['error']['message'])
+                  return {}
+          def rows(path, fields, **params):
+              result = get(path, fields=fields, limit=100, **params)
+              return result.get('data', [])
+          campaigns = rows('act_478571765958935/campaigns','id,name,status,effective_status,objective,promoted_object,daily_budget,lifetime_budget,spend_cap',filtering=json.dumps([{'field':'name','operator':'CONTAIN','value':'Feabi'}]))
+          for c in campaigns:
+              if c['name'].strip().casefold() != 'feabi poc':
+                  continue
+              print('Campaign', c)
+              for s in rows(c['id']+'/adsets','id,name,status,effective_status,targeting,promoted_object,start_time,end_time,optimization_goal,billing_event,daily_budget,lifetime_budget,destination_type'):
+                  print('Ad set',s)
+                  for a in s.get('targeting',{}).get('custom_audiences',[]):
+                      print('Audience', get(a['id'], fields='id,name,subtype,rule,delivery_status'))
+                  for ad in rows(s['id']+'/ads','id,name,status,effective_status,issues_info,creative{id,name,product_set_id,object_story_spec}'):
+                      print('Ad',ad)
+                      pid=ad.get('creative',{}).get('product_set_id') or s.get('promoted_object',{}).get('product_set_id')
+                      if pid:
+                          print('Items', rows(pid+'/products','retailer_id,url'))
+              print('Delivery',rows(c['id']+'/insights','impressions,spend,account_currency',date_preset='maximum'))
+          print('Exact matches',sum(c['name'].strip().casefold()=='feabi poc' for c in campaigns))
