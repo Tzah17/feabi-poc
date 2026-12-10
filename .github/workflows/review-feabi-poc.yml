@@ -29,6 +29,7 @@ jobs:
           def rows(path, fields, **params):
               result = get(path, fields=fields, limit=100, **params)
               return result.get('data', [])
+          print('Account', get('act_478571765958935', fields='currency,account_status'))
           campaigns = rows('act_478571765958935/campaigns','id,name,status,effective_status,objective,promoted_object,daily_budget,lifetime_budget,spend_cap',filtering=json.dumps([{'field':'name','operator':'CONTAIN','value':'Feabi'}]))
           for c in campaigns:
               if c['name'].strip().casefold() != 'feabi poc':
@@ -37,6 +38,7 @@ jobs:
               for s in rows(c['id']+'/adsets','id,name,status,effective_status,targeting,promoted_object,start_time,end_time,optimization_goal,billing_event,daily_budget,lifetime_budget,destination_type'):
                   print('Ad set',s)
                   for a in s.get('targeting',{}).get('custom_audiences',[]):
+                      print('Audience criteria',get(a['id'], fields='retention_days,product_set_id,subtype,data_source,description'))
                       print('Audience', get(a['id'], fields='id,name,subtype,rule,delivery_status'))
                   for ad in rows(s['id']+'/ads','id,name,status,effective_status,issues_info,creative{id,name,product_set_id,object_story_spec}'):
                       print('Ad',ad)
