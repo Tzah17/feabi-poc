@@ -38,7 +38,10 @@ jobs:
               for s in rows(c['id']+'/adsets','id,name,status,effective_status,targeting,promoted_object,start_time,end_time,optimization_goal,billing_event,daily_budget,lifetime_budget,destination_type'):
                   print('Ad set',s)
                   for a in s.get('targeting',{}).get('custom_audiences',[]):
-                      print('Audience criteria',get(a['id'], fields='retention_days,product_set_id,subtype,data_source,description'))
+                      for field in ['rule','rule_aggregation','retention_days','data_source','description','inclusions','exclusions','event_sources','associated_sources','product_set_id']:
+                          value = get(a['id'], fields=field)
+                          if field in value:
+                              print('Audience field',field,value[field])
                       print('Audience', get(a['id'], fields='id,name,subtype,rule,delivery_status'))
                   for ad in rows(s['id']+'/ads','id,name,status,effective_status,issues_info,creative{id,name,product_set_id,object_story_spec}'):
                       print('Ad',ad)
