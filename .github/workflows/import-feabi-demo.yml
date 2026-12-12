@@ -83,16 +83,25 @@ jobs:
           group = 'https://graph.facebook.com/v26.0/2682546438864786'
           def members():
               return sorted(row['retailer_id'] for row in call(group + '/products?fields=retailer_id&limit=100')['data'])
-          info = call(group + '?fields=id,name,filter,product_catalog{id}')
-          if info['product_catalog']['id'] != '1689353859388916':
-              raise SystemExit('Unexpected catalog')
+          if members() != sorted(targets):
+              raise SystemExit('Check ad product set')
+          print('Verified members of ad set', members())
+          sets = call(endpoint.rsplit('/', 1)[0] + '/product_sets?fields=id,name,filter&limit=100')['data']
+          label = 'Feabi PoC | Three simulated accounts'
+          updated = 'Feabi PoC | Five simulated accounts'
+          matches = [s for s in sets if s['name'] in (label, updated)]
+          print('Existing sets', matches)
+          if len(matches) != 1:
+              raise SystemExit('Expected one PoC audience product set')
+          info = matches[0]
+          group = 'https://graph.facebook.com/v26.0/' + info['id']
           rule = info.get('filter')
           if isinstance(rule, str):
               rule = json.loads(rule)
           current = members()
           print('Existing set', info['name'], rule, current)
           original = sorted(['microsoft.com', 'google.com', 'salesforce.com'])
-          if current == original and list(rule) == ['retailer_id'] and sorted(rule['retailer_id'].get('is_any', [])) == original:
+          if current == original and info['name'] == label and isinstance(rule, dict) and list(rule) == ['retailer_id'] and sorted(rule['retailer_id'].get('is_any', [])) == original:
               changes = {'filter': json.dumps({'retailer_id': {'is_any': sorted(targets)}})}
               if info['name'] == 'Feabi PoC | Three simulated accounts':
                   changes['name'] = 'Feabi PoC | Five simulated accounts'
