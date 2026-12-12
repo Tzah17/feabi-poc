@@ -11,14 +11,14 @@ jobs:
   import:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 6
     steps:
       - name: Register free demo images and verify retailer IDs
         env:
           META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
         run: |
           python - <<'PY'
-          import json
+          import json, time
           import os
           from urllib.error import HTTPError
           from urllib.parse import urlencode
@@ -42,9 +42,23 @@ jobs:
           def inventory():
               return {item['retailer_id']: item for item in call(endpoint + '?fields=id,retailer_id,url,image_url&limit=100')['data']}
 
+          for key in ('amazon.com', 'adobe.com'):
+              for attempt in range(12):
+                  try:
+                      with urlopen(site + '?account=' + key, timeout=10) as page:
+                          assert "id:'" + key + "'" in page.read().decode()
+                      with urlopen(site + 'assets/creatives/' + key + '.png', timeout=10) as img:
+                          data = img.read()
+                          assert data.startswith(b'\x89PNG\r\n\x1a\n') and b'IEND' in data[-12:]
+                          print('Public PNG and landing verified', key, len(data))
+                      break
+                  except (OSError, AssertionError):
+                      if attempt == 11:
+                          raise SystemExit('Pages deployment incomplete')
+                      time.sleep(6)
           before = inventory()
           targets = {}
-          for name in ['Microsoft', 'Google', 'Salesforce']:
+          for name in ['Microsoft', 'Google', 'Salesforce', 'Amazon', 'Adobe']:
               key = name.lower() + '.com'
               link = site + '?account=' + key
               targets[key] = link
@@ -66,4 +80,32 @@ jobs:
           for item in reviews['data']:
               if item.get('retailer_id') in targets:
                   print('Review', item['retailer_id'], item.get('review_status'))
+          group = 'https://graph.facebook.com/v26.0/2682546438864786'
+          def members():
+              return sorted(row['retailer_id'] for row in call(group + '/products?fields=retailer_id&limit=100')['data'])
+          info = call(group + '?fields=id,name,filter,product_catalog{id}')
+          if info['product_catalog']['id'] != '1689353859388916':
+              raise SystemExit('Unexpected catalog')
+          rule = info.get('filter')
+          if isinstance(rule, str):
+              rule = json.loads(rule)
+          current = members()
+          print('Existing set', info['name'], rule, current)
+          original = sorted(['microsoft.com', 'google.com', 'salesforce.com'])
+          if current == original and list(rule) == ['retailer_id'] and sorted(rule['retailer_id'].get('is_any', [])) == original:
+              changes = {'filter': json.dumps({'retailer_id': {'is_any': sorted(targets)}})}
+              if info['name'] == 'Feabi PoC | Three simulated accounts':
+                  changes['name'] = 'Feabi PoC | Five simulated accounts'
+              call(group, changes)
+          for attempt in range(12):
+              current = members()
+              if current == sorted(targets):
+                  break
+              time.sleep(5)
+          print('Verified members', current)
+          if current != sorted(targets):
+              raise SystemExit('Product set not updated')
+          for item in call(endpoint + '?fields=retailer_id,visibility,capability_to_review_status&limit=100')['data']:
+              if item['retailer_id'] in targets:
+                  print('Eligibility', item['retailer_id'], item.get('visibility'), item.get('capability_to_review_status'))
           PY
