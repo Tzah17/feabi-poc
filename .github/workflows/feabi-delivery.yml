@@ -1,0 +1,30 @@
+name: Feabi delivery breakdown
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/feabi-delivery.yml']
+permissions: {}
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read aggregate PoC ad insights
+        env:
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os,json,urllib.request as req,urllib.parse,urllib.error
+          for breakdown in ['', 'publisher_platform,platform_position', 'product_id']:
+              params = dict(date_preset='maximum',fields='impressions,spend,clicks,account_currency')
+              if breakdown:
+                  params.update(breakdowns=breakdown,time_increment=1)
+              else:
+                  params['fields'] += ',reach,frequency'
+              url='https://graph.facebook.com/v26.0/120260720048380386/insights?'+urllib.parse.urlencode(params)
+              try:
+                  with req.urlopen(req.Request(url,headers={'Authorization':'Bearer '+os.environ['META_ACCESS_TOKEN']}),timeout=20) as response:
+                      print('Report',breakdown or 'total',json.load(response)['data'])
+              except urllib.error.HTTPError as e:
+                  print('Report error',breakdown,e.code,json.load(e).get('error',{}).get('code'))
+          PY
