@@ -1,0 +1,45 @@
+name: Extend Feabi PoC to December 31 2026
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/feabi-extend-dec31.yml']
+permissions: {}
+jobs:
+  extend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check current schedule and change only the Feabi PoC end time
+        env:
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+        run: |
+          python - <<'PY'
+          import os, json, datetime as dt, urllib.request as req, urllib.error
+          from urllib.parse import urlencode
+          url='https://graph.facebook.com/v26.0/120260720048360386'
+          query='?fields=id,account_id,campaign_id,name,status,effective_status,targeting,daily_budget,end_time,optimization_goal'
+          def api(change=None):
+              r=req.Request(url if change else url+query, data=urlencode(change).encode() if change else None, headers={'Authorization':'Bearer '+os.environ['META_ACCESS_TOKEN']})
+              try:
+                  with req.urlopen(r,timeout=25) as response:
+                      return json.load(response)
+              except urllib.error.HTTPError as e:
+                  err=json.load(e).get('error',{})
+                  print('Graph error',err.get('code'),err.get('error_subcode'),str(err.get('error_user_msg') or err.get('message')).replace(os.environ['META_ACCESS_TOKEN'],'[redacted]')[:250])
+                  raise SystemExit(1)
+          old=api()
+          print('Before', old['name'],old['end_time'],old['daily_budget'],old['status'])
+          assert old['campaign_id']=='120260720048350386' and old['account_id']=='478571765958935' and old['name']=='Feabi PoC'
+          assert old['daily_budget']=='1000' and old['status']=='ACTIVE'
+          t=old['targeting']
+          assert [x['id'] for x in t['custom_audiences']]==['120260719985450386'] and t['targeting_automation']['advantage_audience']==0 and t['targeting_relaxation_types']['custom_audience']==0
+          start=dt.datetime.fromisoformat('2026-12-24T23:49:00+02:00')
+          end=start+dt.timedelta(days=7)
+          assert dt.datetime.now(dt.timezone.utc)<end
+          if dt.datetime.fromisoformat(old['end_time'])==start:
+              print('Updated',api({'end_time':int(end.timestamp())}).get('success'))
+          after=api()
+          print('After',after['end_time'],after['daily_budget'],after['status'],after['effective_status'])
+          assert dt.datetime.fromisoformat(after['end_time'])==end
+          assert all(old[k]==after[k] for k in ['targeting','daily_budget','status','optimization_goal','campaign_id'])
+          print('Verified schedule and unchanged settings')
+          PY
